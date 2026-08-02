@@ -260,41 +260,45 @@ export function AgentDetailInspector({
               }
             />
           </SettingsRow>
-          <SettingsRow
-            label={t(($) => $.inspector.prop_model)}
-            size="select-wide"
-          >
-            <ModelPicker
-              variant="field"
-              showLabel={false}
-              runtimeId={agent.runtime_id}
-              runtimeOnline={!!isOnline}
-              value={agent.model ?? ""}
-              canEdit={canEdit}
-              onChange={handleModelChange}
-            />
-          </SettingsRow>
-          <ThinkingSettingField
-            label={t(($) => $.inspector.prop_thinking)}
-            runtimeId={agent.runtime_id}
-            runtimeOnline={!!isOnline}
-            provider={runtime?.provider ?? ""}
-            model={agent.model ?? ""}
-            value={agent.thinking_level ?? ""}
-            canEdit={canEdit}
-            onChange={(thinkingLevel) =>
-              update({ thinking_level: thinkingLevel })
-            }
-          />
-          <ServiceTierSettingField
-            label={t(($) => $.inspector.prop_speed)}
-            runtimeId={agent.runtime_id}
-            runtimeOnline={!!isOnline}
-            model={agent.model ?? ""}
-            value={agent.service_tier ?? ""}
-            canEdit={canEdit}
-            onChange={(serviceTier) => update({ service_tier: serviceTier })}
-          />
+          {runtime?.provider !== "acp" ? (
+            <>
+              <SettingsRow
+                label={t(($) => $.inspector.prop_model)}
+                size="select-wide"
+              >
+                <ModelPicker
+                  variant="field"
+                  showLabel={false}
+                  runtimeId={agent.runtime_id}
+                  runtimeOnline={!!isOnline}
+                  value={agent.model ?? ""}
+                  canEdit={canEdit}
+                  onChange={handleModelChange}
+                />
+              </SettingsRow>
+              <ThinkingSettingField
+                label={t(($) => $.inspector.prop_thinking)}
+                runtimeId={agent.runtime_id}
+                runtimeOnline={!!isOnline}
+                provider={runtime?.provider ?? ""}
+                model={agent.model ?? ""}
+                value={agent.thinking_level ?? ""}
+                canEdit={canEdit}
+                onChange={(thinkingLevel) =>
+                  update({ thinking_level: thinkingLevel })
+                }
+              />
+              <ServiceTierSettingField
+                label={t(($) => $.inspector.prop_speed)}
+                runtimeId={agent.runtime_id}
+                runtimeOnline={!!isOnline}
+                model={agent.model ?? ""}
+                value={agent.service_tier ?? ""}
+                canEdit={canEdit}
+                onChange={(serviceTier) => update({ service_tier: serviceTier })}
+              />
+            </>
+          ) : null}
           <SettingsRow
             label={t(($) => $.inspector.prop_concurrency)}
             size="select-wide"

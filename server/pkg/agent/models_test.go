@@ -46,6 +46,16 @@ func TestListModelsQwenUsesRuntimeDefaultAndManualEntry(t *testing.T) {
 	}
 }
 
+func TestListModelsGenericACPIsRuntimeManaged(t *testing.T) {
+	got, err := ListModels(context.Background(), "acp", "")
+	if err != nil {
+		t.Fatalf("ListModels(acp): %v", err)
+	}
+	if len(got.Models) != 0 || got.Fallback {
+		t.Fatalf("ListModels(acp) = %+v, want empty authoritative catalog", got)
+	}
+}
+
 func TestListModelsCopilotFallsBackToStatic(t *testing.T) {
 	// Copilot uses dynamic ACP discovery, but with no `copilot`
 	// binary on PATH (the discovery LookPath fails) it must fall
@@ -1178,6 +1188,12 @@ func TestHermesModelSelectionSupported(t *testing.T) {
 	// not be disabled for it.
 	if !ModelSelectionSupported("hermes") {
 		t.Error("hermes should be model-selection-supported now that set_session_model is wired")
+	}
+}
+
+func TestGenericACPModelSelectionManagedByRuntime(t *testing.T) {
+	if ModelSelectionSupported("acp") {
+		t.Error("generic ACP must leave model selection to the profile runtime")
 	}
 }
 

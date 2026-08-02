@@ -129,6 +129,11 @@ const modelCacheTTL = 60 * time.Second
 // "" to use the provider's default name on PATH.
 func ListModels(ctx context.Context, providerType, executablePath string) (Catalog, error) {
 	switch providerType {
+	case "acp":
+		// Generic ACP profiles own their model selection internally. An empty
+		// authoritative catalog pairs with ModelSelectionSupported(false) so
+		// callers render "managed by runtime" instead of manual model entry.
+		return Catalog{Models: []Model{}}, nil
 	case "claude":
 		models := claudeStaticModels()
 		annotateClaudeThinking(ctx, models, executablePath)
@@ -230,7 +235,7 @@ func ListModels(ctx context.Context, providerType, executablePath string) (Catal
 // render a disabled "Managed by runtime" picker instead of an empty
 // dropdown plus a silently-ignored manual-entry field.
 func ModelSelectionSupported(providerType string) bool {
-	return true
+	return providerType != "acp"
 }
 
 // ModelKnownIncompatibleWithProvider reports whether a saved model is a known

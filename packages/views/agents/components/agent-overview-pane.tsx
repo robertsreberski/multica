@@ -181,6 +181,7 @@ export function AgentOverviewPane({
       : true;
     const showComposioMcp =
       composioMCPAppsEnabled &&
+      runtime?.provider !== "acp" &&
       !!currentUserId &&
       !!agent.owner_id &&
       agent.owner_id === currentUserId;
@@ -202,6 +203,12 @@ export function AgentOverviewPane({
   const visibleSettingsTabs = useMemo(
     () =>
       SETTINGS_TABS.filter((tab) => {
+        if (
+          runtime?.provider === "acp" &&
+          (tab.id === "env" || tab.id === "custom_args")
+        ) {
+          return false;
+        }
         // Env is the only settings tab backed by a secret-bearing endpoint.
         // GET/PUT /api/agents/{id}/env admits the agent owner or a workspace
         // owner/admin (MUL-5438) — the same rule `canEdit` encodes — so

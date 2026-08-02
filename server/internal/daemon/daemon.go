@@ -189,6 +189,7 @@ var (
 	// helpers above.
 	detectAgentVersion   = agent.DetectVersion
 	checkAgentMinVersion = agent.CheckMinVersion
+	probeACPProfile      = agent.ProbeACP
 
 	// lookPath is an indirection over exec.LookPath so registration tests can
 	// resolve custom runtime-profile commands without manipulating the
@@ -1804,6 +1805,24 @@ func (d *Daemon) appendProfileRuntimes(ctx context.Context, workspaceID string, 
 			}
 			resolved = r
 		}
+		// Generic ACP profiles must prove the complete fixed launch contract,
+		// not merely that command_name exists or answers --version. The probe
+		// performs a real ACP initialize exchange, which also lets bridge-style
+		// commands verify their downstream local service before registration.
+		if profile.ProtocolFamily == "acp" {
+			if probeErr := probeACPProfile(ctx, resolved, profile.FixedArgs, nil); probeErr != nil {
+				reason := "ACP initialize probe failed: " + probeErr.Error()
+				d.logger.Warn("skip generic ACP runtime profile: initialize probe failed",
+					"workspace_id", workspaceID, "profile_id", profile.ID,
+					"command_path", resolved, "error", probeErr)
+				*failedProfiles = append(*failedProfiles, map[string]string{
+					"profile_id":   profile.ID,
+					"command_name": profile.CommandName,
+					"reason":       reason,
+				})
+				continue
+			}
+		}
 		// Best-effort version detection; an empty version is acceptable.
 		version, verErr := detectAgentVersion(ctx, resolved)
 		if verErr != nil {
@@ -2910,6 +2929,18 @@ func (d *Daemon) handlePendingWorkHint(runtimeID, kind string) {
 // dropdown.
 func (d *Daemon) handleModelList(ctx context.Context, rt Runtime, requestID string) {
 	d.logger.Info("model list requested", "runtime_id", rt.ID, "request_id", requestID, "provider", rt.Provider)
+	if rt.Provider == "acp" {
+		// A generic ACP profile delegates model and effort selection to the
+		// configured runtime instance. Reporting supported=false makes every UI
+		// surface render that ownership explicitly without launching a second
+		// bridge process or exposing a manual model field Multica would ignore.
+		d.reportModelListResult(ctx, rt, requestID, map[string]any{
+			"status":    "completed",
+			"models":    []any{},
+			"supported": false,
+		})
+		return
+	}
 
 	entry, ok := d.agents()[rt.Provider]
 	if !ok {
@@ -4291,7 +4322,7 @@ func providerDisplayName(name string) string {
 // 2.13.0 ACP smoke — see the call site. Still unprobed: grok, qoder, codebuddy.
 func providerNeedsInlineSystemPrompt(provider string) bool {
 	switch provider {
-	case "openclaw", "kimi", "traecli":
+	case "acp", "openclaw", "kimi", "traecli":
 		return true
 	default:
 		return false
@@ -4895,7 +4926,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	var agentMcpConfig json.RawMessage
 	var effectiveMcpConfig json.RawMessage
 	var cursorMcpAuthSource string
-	if task.Agent != nil {
+	if task.Agent != nil && provider != "acp" {
 		agentMcpConfig = task.Agent.McpConfig
 		effectiveMcpConfig = agentMcpConfig
 		if merged, mergeErr := mergeRuntimeAndAgentMcpConfig(provider, agentMcpConfig); mergeErr != nil {
@@ -5209,7 +5240,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// Critical internal variables are blocklisted to prevent accidental or
 	// malicious override of daemon-set values.
 	var agentCustomEnv map[string]string
-	if task.Agent != nil {
+	if task.Agent != nil && provider != "acp" {
 		agentCustomEnv = task.Agent.CustomEnv
 	}
 	layerCustomEnvAndHermesHome(agentEnv, agentCustomEnv, env.HermesHome, d.logger)
@@ -5248,7 +5279,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		extraArgs = append(append([]string{}, profileFixedArgs...), extraArgs...)
 	}
 	var mcpConfig json.RawMessage
-	if task.Agent != nil {
+	if task.Agent != nil && provider != "acp" {
 		customArgs = task.Agent.CustomArgs
 		mcpConfig = effectiveMcpConfig
 	}
@@ -5265,15 +5296,15 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// cursor regression happened — static guesses drift from
 	// whatever the upstream CLI actually accepts.
 	model := ""
-	if task.Agent != nil && task.Agent.Model != "" {
+	if task.Agent != nil && task.Agent.Model != "" && provider != "acp" {
 		model = task.Agent.Model
 	}
-	if model == "" {
+	if model == "" && provider != "acp" {
 		model = entry.Model
 	}
 	thinkingLevel := ""
 	serviceTier := ""
-	if task.Agent != nil {
+	if task.Agent != nil && provider != "acp" {
 		thinkingLevel = task.Agent.ThinkingLevel
 		serviceTier = task.Agent.ServiceTier
 	}

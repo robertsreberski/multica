@@ -30,6 +30,11 @@ function profile(
 }
 
 describe("buildRuntimeCatalog", () => {
+  it("keeps Claude as the default family while offering generic ACP", () => {
+    expect(PROTOCOL_FAMILIES[0]).toBe("claude");
+    expect(PROTOCOL_FAMILIES).toContain("acp");
+  });
+
   it("keeps custom profiles separate from built-in protocol families", () => {
     const catalog = buildRuntimeCatalog([
       profile("prof-1", "Team Codex", "2026-01-02T00:00:00Z"),
