@@ -224,7 +224,10 @@ export function CreateAgentDialog({
         name: name.trim(),
         description: description.trim(),
         runtime_id: selectedRuntime.id,
-        model: model.trim() || undefined,
+        model:
+          selectedRuntime.provider === "acp"
+            ? undefined
+            : model.trim() || undefined,
         instructions: trimmedInstructions || undefined,
         avatar_url: avatarUrl ?? undefined,
         skill_ids: [...selectedSkillIds],
@@ -267,7 +270,12 @@ export function CreateAgentDialog({
         // (which now goes through the audited `/env` endpoint). The
         // dialog's create call still accepts custom_env at create
         // time, but the source values aren't available here.
-        if (template.custom_args.length) data.custom_args = template.custom_args;
+        if (
+          selectedRuntime.provider !== "acp" &&
+          template.custom_args.length
+        ) {
+          data.custom_args = template.custom_args;
+        }
         if (template.max_concurrent_tasks) {
           data.max_concurrent_tasks = template.max_concurrent_tasks;
         }
@@ -431,13 +439,15 @@ export function CreateAgentDialog({
               }}
             />
 
-            <ModelDropdown
-              runtimeId={selectedRuntime?.id ?? null}
-              runtimeOnline={selectedRuntime?.status === "online"}
-              value={model}
-              onChange={setModel}
-              disabled={!selectedRuntime}
-            />
+            {selectedRuntime?.provider !== "acp" ? (
+              <ModelDropdown
+                runtimeId={selectedRuntime?.id ?? null}
+                runtimeOnline={selectedRuntime?.status === "online"}
+                value={model}
+                onChange={setModel}
+                disabled={!selectedRuntime}
+              />
+            ) : null}
 
             {/* --- Optional sections (instructions / skills) ---
                 Collapsed by default so quick-create stays fast.

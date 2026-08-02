@@ -576,7 +576,10 @@ export function AgentCreationStudio() {
     try {
       const session = await api.createAgentBuilderSession({
         runtime_id: selectedRuntime.id,
-        model: draft.model.trim() || undefined,
+        model:
+          selectedRuntime.provider === "acp"
+            ? undefined
+            : draft.model.trim() || undefined,
       });
       if (!session.session_id) throw new Error(t(($) => $.creation_studio.builder.start_failed));
       setTransitionDirection(1);
@@ -639,9 +642,13 @@ export function AgentCreationStudio() {
     if (!text || !builderSessionId || builderPending || builderSwitchingRuntime) return false;
     setBuilderError(null);
     try {
+      const effectiveDraft =
+        selectedRuntime?.provider === "acp"
+          ? { ...draft, model: "", thinkingLevel: "", serviceTier: "" }
+          : draft;
       const encodedContent = encodeBuilderInput(
         text,
-        draft,
+        effectiveDraft,
         workspaceSkills,
         members,
         selectedRuntime,
@@ -720,7 +727,11 @@ export function AgentCreationStudio() {
     setNameError(null);
     setFormError(null);
     try {
-      const invocationTargets = buildInvocationTargets(draft);
+      const effectiveDraft =
+        selectedRuntime.provider === "acp"
+          ? { ...draft, model: "", thinkingLevel: "", serviceTier: "" }
+          : draft;
+      const invocationTargets = buildInvocationTargets(effectiveDraft);
       let agent: Agent;
       if (sourceTemplate) {
         const response = await api.createAgentFromTemplate({
@@ -730,7 +741,7 @@ export function AgentCreationStudio() {
           instructions: draft.instructions.trim(),
           avatar_url: draft.avatarUrl ?? undefined,
           runtime_id: selectedRuntime.id,
-          model: draft.model.trim() || undefined,
+          model: effectiveDraft.model.trim() || undefined,
           permission_mode:
             draft.permissionScope === "private" ? "private" : "public_to",
           invocation_targets: invocationTargets,
@@ -739,7 +750,7 @@ export function AgentCreationStudio() {
         agent = response.agent;
       } else {
         const request = buildCreateAgentRequest({
-          draft,
+          draft: effectiveDraft,
           runtimeId: selectedRuntime.id,
           template: mode === "ai" ? "agent_builder" : undefined,
           duplicateSource: duplicateAgent,
@@ -1347,15 +1358,17 @@ function ConfigurationPanel({
                 </p>
               )}
             </div>
-            <ModelDropdown
-              runtimeId={selectedRuntime?.id ?? null}
-              runtimeOnline={selectedRuntime?.status === "online"}
-              value={draft.model}
-              onChange={(value) => onChange(applyDraftModelChange(draft, value))}
-              // A successful switch clears the model, so an edit made while the
-              // rebind is in flight would be silently discarded.
-              disabled={!selectedRuntime || runtimeSwitchInFlight}
-            />
+            {selectedRuntime?.provider !== "acp" ? (
+              <ModelDropdown
+                runtimeId={selectedRuntime?.id ?? null}
+                runtimeOnline={selectedRuntime?.status === "online"}
+                value={draft.model}
+                onChange={(value) => onChange(applyDraftModelChange(draft, value))}
+                // A successful switch clears the model, so an edit made while the
+                // rebind is in flight would be silently discarded.
+                disabled={!selectedRuntime || runtimeSwitchInFlight}
+              />
+            ) : null}
           </div>
           {/* Both fields fail closed: they render only when the exact selected
               model's live catalog advertises the capability (or a value is
@@ -1530,6 +1543,7 @@ export function AgentExecutionOverrides({
   onChange: (draft: AgentDraft) => void;
 }) {
   const { t } = useT("agents");
+  if (runtime?.provider === "acp") return null;
   const runtimeOnline = runtime?.status === "online";
   return (
     <>
@@ -1594,7 +1608,7 @@ function DraftFieldRow({
 function BuilderSetup({ draft, onChange, runtimes, runtimesLoading, members, currentUserId, selectedRuntime, starting, error, onStart, onConnectRuntime }: { draft: AgentDraft; onChange: (draft: AgentDraft) => void; runtimes: RuntimeDevice[]; runtimesLoading: boolean; members: MemberWithUser[]; currentUserId: string | null; selectedRuntime: RuntimeDevice | null; starting: boolean; error: string | null; onStart: () => void; onConnectRuntime: () => void; }) {
   const { t } = useT("agents");
   const hasOnline = runtimes.some((runtime) => runtime.status === "online" && isRuntimeUsableForUser(runtime, currentUserId));
-  return <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-5 py-10"><div className="w-full max-w-xl rounded-xl border bg-card p-6 shadow-sm"><span className="flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary"><MessageSquare className="size-5" /></span><h2 className="mt-5 text-title-lg font-semibold">{t(($) => $.creation_studio.builder.setup_title)}</h2><p className="mt-2 text-body leading-6 text-muted-foreground">{t(($) => $.creation_studio.builder.setup_description)}</p><div className="mt-6 space-y-4"><RuntimePicker runtimes={runtimes} runtimesLoading={runtimesLoading} members={members} currentUserId={currentUserId} selectedRuntimeId={draft.runtimeId} onSelect={(runtimeId) => { if (runtimeId !== draft.runtimeId) onChange(applyDraftRuntimeChange(draft, runtimeId)); }} /><ModelDropdown runtimeId={selectedRuntime?.id ?? null} runtimeOnline={selectedRuntime?.status === "online"} value={draft.model} onChange={(model) => onChange(applyDraftModelChange(draft, model))} disabled={!selectedRuntime} /></div>{error && <div role="alert" className="mt-4 text-body text-destructive">{error}</div>}<div className="mt-6 flex justify-end">{hasOnline ? <Button onClick={onStart} disabled={starting || selectedRuntime?.status !== "online"}>{starting && <Loader2 className="size-4 animate-spin" />}{t(($) => $.creation_studio.builder.start)}</Button> : <Button onClick={onConnectRuntime}>{t(($) => $.creation_studio.builder.connect_runtime)}</Button>}</div></div></main>;
+  return <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-5 py-10"><div className="w-full max-w-xl rounded-xl border bg-card p-6 shadow-sm"><span className="flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary"><MessageSquare className="size-5" /></span><h2 className="mt-5 text-title-lg font-semibold">{t(($) => $.creation_studio.builder.setup_title)}</h2><p className="mt-2 text-body leading-6 text-muted-foreground">{t(($) => $.creation_studio.builder.setup_description)}</p><div className="mt-6 space-y-4"><RuntimePicker runtimes={runtimes} runtimesLoading={runtimesLoading} members={members} currentUserId={currentUserId} selectedRuntimeId={draft.runtimeId} onSelect={(runtimeId) => { if (runtimeId !== draft.runtimeId) onChange(applyDraftRuntimeChange(draft, runtimeId)); }} />{selectedRuntime?.provider !== "acp" ? <ModelDropdown runtimeId={selectedRuntime?.id ?? null} runtimeOnline={selectedRuntime?.status === "online"} value={draft.model} onChange={(model) => onChange(applyDraftModelChange(draft, model))} disabled={!selectedRuntime} /> : null}</div>{error && <div role="alert" className="mt-4 text-body text-destructive">{error}</div>}<div className="mt-6 flex justify-end">{hasOnline ? <Button onClick={onStart} disabled={starting || selectedRuntime?.status !== "online"}>{starting && <Loader2 className="size-4 animate-spin" />}{t(($) => $.creation_studio.builder.start)}</Button> : <Button onClick={onConnectRuntime}>{t(($) => $.creation_studio.builder.connect_runtime)}</Button>}</div></div></main>;
 }
 
 function BuilderConversation({

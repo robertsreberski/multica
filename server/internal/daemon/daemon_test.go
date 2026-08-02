@@ -565,6 +565,10 @@ func TestProviderNeedsInlineSystemPrompt(t *testing.T) {
 		want     bool
 	}{
 		{provider: "openclaw", want: true},
+		// Generic ACP profiles may delegate to an instance whose configured cwd
+		// is unrelated to Multica's task workdir, so the full brief must travel
+		// in the prompt rather than relying on an injected context file.
+		{provider: "acp", want: true},
 		// Hermes ACP starts in the task cwd and loads AGENTS.md / .agent_context
 		// directly. Inlining the full runtime brief duplicates that context and
 		// can trip upstream provider safety filters on otherwise harmless tasks.

@@ -2,6 +2,10 @@ package agent
 
 import (
 	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -37,6 +41,7 @@ func TestSupportedTypesLockstepWithNew(t *testing.T) {
 // from the runtime_profile.protocol_family CHECK fails loudly.
 func TestSupportedTypesMatchesMigrationWhitelist(t *testing.T) {
 	want := map[string]bool{
+		"acp":    true,
 		"claude": true, "codebuddy": true, "codex": true, "copilot": true,
 		"opencode": true, "deveco": true, "openclaw": true, "hermes": true,
 		"pi": true, "cursor": true, "kimi": true, "kiro": true, "antigravity": true,
@@ -49,5 +54,38 @@ func TestSupportedTypesMatchesMigrationWhitelist(t *testing.T) {
 		if !want[typ] {
 			t.Errorf("SupportedTypes contains %q which is not in the migration 120 protocol_family CHECK", typ)
 		}
+	}
+}
+
+// TestLatestRuntimeProfileConstraintIncludesACP catches an upstream migration
+// that rewrites the protocol-family CHECK after the fork extension and
+// accidentally drops generic ACP. Keeping this as a scan rather than pinning a
+// single filename makes future migration conflict resolution fail loudly.
+func TestLatestRuntimeProfileConstraintIncludesACP(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
+	if err != nil {
+		t.Fatalf("glob migrations: %v", err)
+	}
+	var constraints []string
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if strings.Contains(string(raw), "runtime_profile_protocol_family_check") {
+			constraints = append(constraints, path)
+		}
+	}
+	if len(constraints) == 0 {
+		t.Fatal("no runtime_profile protocol-family constraint migration found")
+	}
+	sort.Strings(constraints)
+	latest := constraints[len(constraints)-1]
+	raw, err := os.ReadFile(latest)
+	if err != nil {
+		t.Fatalf("read latest constraint migration %s: %v", latest, err)
+	}
+	if !strings.Contains(string(raw), "'acp'") {
+		t.Fatalf("latest runtime_profile constraint migration %s omits generic ACP", latest)
 	}
 }

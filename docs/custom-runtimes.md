@@ -40,6 +40,33 @@ Unsupported input:
 
 Use a wrapper script when the runtime needs shell behavior.
 
+## Generic ACP profiles
+
+The `acp` protocol family is a provider-neutral ACP v1 stdio adapter. Its
+profile command and fixed arguments are authoritative: Multica does not append
+an agent's custom arguments, choose a model or effort level, inject custom
+environment values, or attach client MCP servers. The ACP runtime remains
+responsible for those choices.
+
+For example, a mono-agent instance can be exposed with this command line in the
+profile editor:
+
+```sh
+mono-agent bridge acp --source-id personal-agent --require-tool-environment
+```
+
+Before registering an `acp` profile as online, the daemon starts that exact
+command and completes a real ACP `initialize` exchange. A command that exists
+but cannot reach its downstream service therefore remains offline with a
+registration error.
+
+At task time Multica sends only text prompts, uses `session/load` for
+continuation, and forwards the full runtime/task brief inline because a generic
+ACP runtime may intentionally ignore Multica's temporary task directory. The
+spawned command receives Multica's task-scoped environment. A bridge may pass a
+strictly allowlisted subset to its own tool processes; it must not persist that
+environment in prompts, transcripts, metadata, or global process state.
+
 ## Command not found
 
 Desktop-launched daemons may not inherit the same `PATH` as an interactive

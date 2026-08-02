@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -25,6 +26,13 @@ func stubLookPath(t *testing.T, resolved map[string]string) {
 		return "", &osExecNotFound{cmd: cmd}
 	}
 	t.Cleanup(func() { lookPath = orig })
+}
+
+func stubACPProfileProbe(t *testing.T, probe func(context.Context, string, []string, map[string]string) error) {
+	t.Helper()
+	orig := probeACPProfile
+	probeACPProfile = probe
+	t.Cleanup(func() { probeACPProfile = orig })
 }
 
 type osExecNotFound struct{ cmd string }
@@ -255,6 +263,70 @@ func TestRegisterRuntimes_AppendsProfileRuntime(t *testing.T) {
 	// The response runtime carries the profile_id back.
 	if len(resp.Runtimes) != 1 || resp.Runtimes[0].ProfileID != "prof-1" {
 		t.Fatalf("response runtimes wrong: %+v", resp.Runtimes)
+	}
+}
+
+func TestRegisterRuntimes_GenericACPRequiresInitializeProbe(t *testing.T) {
+	t.Cleanup(stubAgentVersion(t))
+	stubLookPath(t, map[string]string{"mono-agent": "/opt/bin/mono-agent"})
+	var gotPath string
+	var gotArgs []string
+	stubACPProfileProbe(t, func(_ context.Context, path string, args []string, _ map[string]string) error {
+		gotPath = path
+		gotArgs = append([]string(nil), args...)
+		return nil
+	})
+
+	profiles := []RuntimeProfile{{
+		ID:             "prof-acp",
+		WorkspaceID:    "ws-1",
+		DisplayName:    "Personal Agent",
+		ProtocolFamily: "acp",
+		CommandName:    "mono-agent",
+		FixedArgs:      []string{"bridge", "acp", "--source-id", "personal-agent", "--require-tool-environment"},
+		Visibility:     "workspace",
+		Enabled:        true,
+	}}
+	fx := newProfileRegisterFixture(t, profiles, http.StatusOK)
+	fx.daemon.cfg.Agents = map[string]AgentEntry{}
+
+	if _, _, err := fx.daemon.registerRuntimesForWorkspace(context.Background(), "ws-1"); err != nil {
+		t.Fatalf("registerRuntimesForWorkspace: %v", err)
+	}
+	if gotPath != "/opt/bin/mono-agent" || strings.Join(gotArgs, " ") != strings.Join(profiles[0].FixedArgs, " ") {
+		t.Fatalf("ACP probe = %q %v, want exact profile launch", gotPath, gotArgs)
+	}
+	if len(fx.sentRuntimes) != 1 || fx.sentRuntimes[0]["type"] != "acp" {
+		t.Fatalf("sent runtimes = %+v, want one ACP runtime", fx.sentRuntimes)
+	}
+}
+
+func TestRegisterRuntimes_GenericACPProbeFailureStaysOffline(t *testing.T) {
+	t.Cleanup(stubAgentVersion(t))
+	stubLookPath(t, map[string]string{"mono-agent": "/opt/bin/mono-agent"})
+	stubACPProfileProbe(t, func(context.Context, string, []string, map[string]string) error {
+		return fmt.Errorf("initialize rejected")
+	})
+	profiles := []RuntimeProfile{{
+		ID:             "prof-acp",
+		WorkspaceID:    "ws-1",
+		DisplayName:    "Personal Agent",
+		ProtocolFamily: "acp",
+		CommandName:    "mono-agent",
+		FixedArgs:      []string{"bridge", "acp", "--source-id", "personal-agent"},
+		Enabled:        true,
+	}}
+	fx := newProfileRegisterFixture(t, profiles, http.StatusOK)
+	fx.daemon.cfg.Agents = map[string]AgentEntry{}
+
+	if _, _, err := fx.daemon.registerRuntimesForWorkspace(context.Background(), "ws-1"); err != nil {
+		t.Fatalf("registerRuntimesForWorkspace: %v", err)
+	}
+	if len(fx.sentRuntimes) != 0 || len(fx.sentFailures) != 1 {
+		t.Fatalf("runtimes=%+v failures=%+v, want one failed ACP profile", fx.sentRuntimes, fx.sentFailures)
+	}
+	if reason, _ := fx.sentFailures[0]["reason"].(string); !strings.Contains(reason, "initialize rejected") {
+		t.Fatalf("failure reason = %q", reason)
 	}
 }
 
